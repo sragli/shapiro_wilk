@@ -1,22 +1,21 @@
 defmodule ShapiroWilk do
   @moduledoc """
   Shapiro-Wilk test using Royston's expanded approximation for coefficients and p-values.
-
-  This implementation follows the widely-used Royston (1992) extension:
-  - m_i computed with Blom's approximation: Φ⁻¹((i - 3/8)/(n + 1/4))
-  - coefficients a_i obtained via Royston's polynomial approximations for the last
-    one or two coefficients and then normalization.
-  - p-value computed with Royston transforms (small n vs large n).
   """
 
   @min_n 3
   @max_n 5000
+
+  @type sample() :: [number()]
+  @type statistic_result() ::
+          {:ok, %{statistic: float(), p_value: float()}} | {:error, String.t()}
 
   @doc """
   Performs the Shapiro-Wilk test on `data` (list of numbers).
 
   Returns `{:ok, %{statistic: w, p_value: p}}` or `{:error, reason}`.
   """
+  @spec test(sample()) :: statistic_result()
   def test(data) when is_list(data) do
     n = Enum.count(data)
 
@@ -28,8 +27,10 @@ defmodule ShapiroWilk do
     end
   end
 
+  @spec do_test(sample(), non_neg_integer()) :: statistic_result()
   defp do_test(data, n) do
-    sorted = data |> Enum.map(&:erlang.float(&1)) |> Enum.sort()
+    # ensure numeric values are floats for calculations
+    sorted = data |> Enum.map(&:erlang.float/1) |> Enum.sort()
     mean = Enum.sum(sorted) / n
 
     ss =
@@ -70,6 +71,7 @@ defmodule ShapiroWilk do
   end
 
   # m-values (Blom's approx), stored with 0-based keys
+  @spec m_values(pos_integer()) :: %{non_neg_integer() => float()}
   defp m_values(n) do
     1..n
     |> Enum.map(fn i ->
@@ -80,6 +82,7 @@ defmodule ShapiroWilk do
   end
 
   # Compute a-coefficients using Royston-style polynomial approximations.
+  @spec a_coefficients(%{integer() => float()}, pos_integer()) :: %{non_neg_integer() => float()}
   defp a_coefficients(m_map, n) do
     k = div(n, 2)
 
@@ -185,6 +188,7 @@ defmodule ShapiroWilk do
   end
 
   # p-value computation following Royston approximations.
+  @spec p_value_from_w(float(), pos_integer()) :: float()
   defp p_value_from_w(w, n) do
     w = clamp(w, 1.0e-12, 1.0 - 1.0e-12)
 
@@ -218,7 +222,9 @@ defmodule ShapiroWilk do
   end
 
   # Inverse normal CDF (Moro / Beasley-Springer style)
+  @spec inverse_normal_cdf(float()) :: float()
   defp inverse_normal_cdf(p) when p <= 0.0, do: -10.0
+
   defp inverse_normal_cdf(p) when p >= 1.0, do: 10.0
 
   defp inverse_normal_cdf(p) do
@@ -307,8 +313,10 @@ defmodule ShapiroWilk do
     end
   end
 
+  @spec normal_cdf(float()) :: float()
   defp normal_cdf(x), do: 0.5 * (1.0 + erf(x / :math.sqrt(2.0)))
 
+  @spec erf(float()) :: float()
   defp erf(x) do
     sign = if x < 0.0, do: -1.0, else: 1.0
     x = abs(x)
@@ -323,6 +331,7 @@ defmodule ShapiroWilk do
     sign * y
   end
 
+  @spec clamp(number(), number(), number()) :: number()
   defp clamp(v, lo, hi) when is_number(v) do
     cond do
       v != v -> lo
@@ -331,6 +340,4 @@ defmodule ShapiroWilk do
       true -> v
     end
   end
-
-  defp clamp(v, _lo, _hi), do: v
 end
